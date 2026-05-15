@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Super Realistic 3D Solar System</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.167.1/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.167.1/examples/jsm/"
+  }
+}
+</script>
+</head>ll
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// SCENE
+const scene = new THREE.Scene();
+
+// CAMERA
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 20000);
+camera.position.set(0, 300, 800);
+
+// RENDERER
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// Ensure colors are not washed-out by renderer defaults
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.appendChild(renderer.domElement);
+
+
+// CONTROLS (mouse movement)
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+// LIGHTING (avoid washed-out look)
+scene.add(new THREE.AmbientLight(0x111111));
+const sunLight = new THREE.PointLight(0xffffff, 1.2, 5000);
+sunLight.position.copy(new THREE.Vector3(0, 0, 0));
+scene.add(sunLight);
+
+
+// TEXTURE LOADER
+const loader = new THREE.TextureLoader();
+
+// STARFIELD BACKGROUND
+const starsGeo = new THREE.BufferGeometry();
+const starVertices = [];
+for(let i = 0; i < 60000; i++){
+  starVertices.push((Math.random() - 0.5) * 20000);
+  starVertices.push((Math.random() - 0.5) * 20000);
+  starVertices.push((Math.random() - 0.5) * 20000);
+}
+starsGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVertices, 3));
+const stars = new THREE.Points(starsGeo, new THREE.PointsMaterial({ size: 1 }));
+scene.add(stars);
+
+// GLOSSY SUN with emissive glow
+const sunTexture = loader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/sun.jpg', undefined, undefined, () => {
+  console.warn('Sun texture failed, using glossy emissive');
+});
+const sunMaterial = new THREE.MeshStandardMaterial({ 
+  map: sunTexture,
+  emissive: 0xffaa00,
+  emissiveIntensity: 0.8,
+  metalness: 0.9,
+  roughness: 0.1
+});
+const sun = new THREE.Mesh(
+  new THREE.SphereGeometry(80,64,64),
+  sunMaterial
+);
+scene.add(sun);
+
+// Sun glow shell
+const sunGlow = new THREE.Mesh(
+  new THREE.SphereGeometry(90,64,64),
+  new THREE.MeshBasicMaterial({
+    color: 0xffaa00,
+    transparent: true,
+    opacity: 0.3,
+    side: THREE.BackSide
+  })
+);
+sun.add(sunGlow);
+
+// PLANET COLORS (fallback vivid fill colors)
+const planetColors = [
+  0x8C7853, // Mercury: gray-brown
+  0xFFC649, // Venus: yellow
+  0x6B93D6, // Earth: blue
+  0xCD5C5C, // Mars: red
+  0xD8CA9D, // Jupiter: orange-beige
+  0xFAD5A5, // Saturn: pale yellow
+  0x4FD0E3, // Uranus: cyan
+  0x4B70DD  // Neptune: blue
+];
+
+// PLANET FUNCTION with color fallback + glossy material
+function createPlanet(size, textureUrl, color, distance, speed){
+  const material = new THREE.MeshStandardMaterial({ 
+    color: color,
+    metalness: 0.2,
+    roughness: 0.2,
+    emissive: color,
+    emissiveIntensity: 0.15
+  });
+  
+  const texture = loader.load(textureUrl, undefined, undefined, () => {
+    console.warn('Texture failed to load, using color:', textureUrl);
+  });
+  material.map = texture;
+
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(size, 64, 64), // Higher segments for detail
+    material
+  );
+
+  const pivot = new THREE.Object3D();
+  scene.add(pivot);
+  pivot.add(mesh);
+  mesh.position.x = distance;
+
+  return { mesh, pivot, speed };
+}
+
+// ALL 8 PLANETS with colors
+const planets = [
+  createPlanet(6, 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/mercury.jpg', planetColors[0], 100, 0.04),
+  createPlanet(9, 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/venus.jpg', planetColors[1], 150, 0.03),
+  createPlanet(10, 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg', planetColors[2], 220, 0.02),
+  createPlanet(8, 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/mars_1024.jpg', planetColors[3], 300, 0.018),
+  createPlanet(25, 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/jupiter.jpg', planetColors[4], 420, 0.01),
+  createPlanet(22, 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/saturn.jpg', planetColors[5], 550, 0.008),
+  createPlanet(18, 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/uranus.jpg', planetColors[6], 700, 0.006),
+  createPlanet(18, 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/neptune.jpg', planetColors[7], 850, 0.005)
+];
+
+// ENHANCED ORBIT PATHS - Thick glowing rings + solid lines
+const orbitDistances = [100, 150, 220, 300, 420, 550, 700, 850];
+orbitDistances.forEach(distance => {
+  // Thick ring
+  const orbitGeometry = new THREE.RingGeometry(distance - 5, distance + 5, 128);
+  const orbitMaterial = new THREE.MeshBasicMaterial({
+    color: 0x44aaff,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.7
+  });
+  const orbitRing = new THREE.Mesh(orbitGeometry, orbitMaterial);
+  orbitRing.rotation.x = Math.PI / 2;
+  scene.add(orbitRing);
+
+  // Solid line loop for sharp orbit path
+  const orbitLinePoints = [];
+  for (let j = 0; j <= 64; j++) {
+    const angle = (j / 64) * Math.PI * 2;
+    orbitLinePoints.push(new THREE.Vector3(Math.cos(angle) * distance, 0, Math.sin(angle) * distance));
+  }
+  const orbitLineGeometry = new THREE.BufferGeometry().setFromPoints(orbitLinePoints);
+  const orbitLineMaterial = new THREE.LineBasicMaterial({ color: 0xffffff, linewidth: 3 });
+  const orbitLine = new THREE.LineClosed(orbitLineGeometry, orbitLineMaterial);
+  orbitLine.rotation.x = Math.PI / 2;
+  scene.add(orbitLine);
+});
+
+// ENHANCED SATURN RINGS - Double ring system
+const ringTexture = loader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/saturnringcolor.jpg', undefined, (tex) => {
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 1);
+}, () => {
+  console.warn('Saturn ring texture failed');
+});
+const innerRing = new THREE.Mesh(
+  new THREE.RingGeometry(28, 42, 64),
+  new THREE.MeshBasicMaterial({
+    map: ringTexture,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.8
+  })
+);
+innerRing.rotation.x = Math.PI / 2;
+planets[5].mesh.add(innerRing);
+
+const outerRing = new THREE.Mesh(
+  new THREE.RingGeometry(42, 58, 64),
+  new THREE.MeshBasicMaterial({
+    map: ringTexture,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.6
+  })
+);
+outerRing.rotation.x = Math.PI / 2;
+planets[5].mesh.add(outerRing);
+
+// ENHANCED EARTH MOON
+const moonTexture = loader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/moon_1024.jpg');
+const moonMaterial = new THREE.MeshStandardMaterial({ 
+  map: moonTexture,
+  emissive: 0x444444,
+  emissiveIntensity: 0.05
+});
+const moon = new THREE.Mesh(
+  new THREE.SphereGeometry(4, 32, 32),
+  moonMaterial
+);
+const moonPivot = new THREE.Object3D();
+planets[2].mesh.add(moonPivot);
+moonPivot.add(moon);
+moon.position.x = 22;
+
+// ASTEROID BELT
+const asteroidGroup = new THREE.Group();
+for(let i = 0; i < 3000; i++){
+  const rockColors = [0xaaaaaa, 0x666666, 0xbbbbbb, 0x444444, 0x999999, 0x777777];
+  const rockColor = rockColors[Math.floor(Math.random() * rockColors.length)];
+  const rock = new THREE.Mesh(
+    new THREE.SphereGeometry((Math.random()*1.5 + 0.3),6,6),
+    new THREE.MeshStandardMaterial({ 
+      color: rockColor,
+      emissive: rockColor,
+      emissiveIntensity: 0.08
+    })
+  );
+
+  const angle = Math.random() * Math.PI * 2;
+  const radius = 340 + Math.random() * 60;
+
+  rock.position.set(
+    Math.cos(angle) * radius,
+    (Math.random() - 0.5) * 30,
+    Math.sin(angle) * radius
+  );
+  asteroidGroup.add(rock);
+}
+scene.add(asteroidGroup);
+
+// ANIMATION LOOP
+function animate(){
+  requestAnimationFrame(animate);
+
+  planets.forEach(p => {
+    p.pivot.rotation.y += p.speed;
+    p.mesh.rotation.y += 0.02;
+  });
+
+  moonPivot.rotation.y += 0.03;
+  asteroidGroup.rotation.y += 0.001;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+// RESIZE
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Debug: Log if THREE loaded
+console.log('Three.js loaded successfully:', THREE);
+</script>
+</body>
+</html>
